@@ -82,6 +82,31 @@ jobs:
               print("\nAVAILABLE NSE TOOLS:")
               print(tools_response.text[:20000])
               tools_response.raise_for_status()
+          
+          called = requests.post(
+              url,
+              headers=headers,
+              json={
+                  "jsonrpc": "2.0",
+                  "id": 3,
+                  "method": "tools/call",
+                  "params": {
+                      "name": "get_stock_history",
+                      "arguments": {
+                          "symbol": "RELIANCE",
+                          "months": 1,
+                          "endDate": "today"
+                      }
+                  }
+              },
+              timeout=60
+          )
+
+          print("STOCK HISTORY HTTP:", called.status_code)
+          print("RELIANCE EOD DATA:")
+          print(called.text[:16000])
+          called.raise_for_status()
+
 
           except Exception as error:
               print("CONNECTION FAILED:", repr(error))
