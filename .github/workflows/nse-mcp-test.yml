@@ -1,11 +1,11 @@
 
-name: NSE MCP Connection Test
+name: NSE MCP Data Test
 
 on:
   workflow_dispatch:
 
 jobs:
-  test-nse-mcp:
+  test-nse:
     runs-on: ubuntu-latest
 
     steps:
@@ -17,23 +17,34 @@ jobs:
       - name: Install requests
         run: pip install requests
 
-      - name: Test NSE MCP and Reliance EOD
+      - name: Test NSE Stock Data
         run: |
           python - <<'PY'
           import requests
           import json
 
-          url = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
+          URL = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
 
           headers = {
               "Content-Type": "application/json",
               "Accept": "application/json, text/event-stream"
           }
 
+          def parse_response(response):
+              raw = response.text.strip()
+              if "data:" in raw:
+                  lines = [
+                      line[5:].strip()
+                      for line in raw.splitlines()
+                      if line.startswith("data:")
+                  ]
+                  raw = "\n".join(lines)
+              return json.loads(raw)
+
           try:
-              # Step 1: Initialize NSE MCP
+              # Initialize
               init = requests.post(
-                  url,
+                  URL,
                   headers=headers,
                   json={
                       "jsonrpc": "2.0",
@@ -51,20 +62,18 @@ jobs:
                   timeout=30
               )
 
-              print("INITIALIZE STATUS:", init.status_code)
-              print(init.text[:4000])
+              print("INITIALIZE HTTP:", init.status_code)
               init.raise_for_status()
 
               session_id = init.headers.get("Mcp-Session-Id")
-
               if session_id:
                   headers["Mcp-Session-Id"] = session_id
 
               headers["MCP-Protocol-Version"] = "2025-03-26"
 
-              # Step 2: List available NSE tools
-              tools = requests.post(
-                  url,
+              # List tools
+              tools_response = requests.post(
+                  URL,
                   headers=headers,
                   json={
                       "jsonrpc": "2.0",
@@ -75,13 +84,16 @@ jobs:
                   timeout=30
               )
 
-              print("\nNSE TOOLS STATUS:", tools.status_code)
-              tools.raise_for_status()
-              print(tools.text[:12000])
+              tools_response.raise_for_status()
+              tools_data = parse_response(tools_response)
 
-              # Step 3: Fetch one month RELIANCE history
+              print("\nAVAILABLE NSE TOOL NAMES:")
+              for tool in tools_data.get("result", {}).get("tools", []):
+                  print("-", tool.get("name"))
+
+              # Fetch RELIANCE history
               stock = requests.post(
-                  url,
+                  URL,
                   headers=headers,
                   json={
                       "jsonrpc": "2.0",
@@ -99,23 +111,25 @@ jobs:
                   timeout=60
               )
 
-              print("\nRELIANCE STOCK HISTORY STATUS:",
-                    stock.status_code)
-
-              print("\nRELIANCE EOD DATA:")
-              print(stock.text[:16000])
-
+              print("\nRELIANCE HTTP STATUS:", stock.status_code)
               stock.raise_for_status()
 
-              result = stock.json()
+              stock_data = parse_response(stock)
 
-              if "error" in result:
-                  raise Exception(str(result["error"]))
+              if "error" in stock_data:
+                  raise Exception(str(stock_data["error"]))
 
-              print("\nSUCCESS: RELIANCE EOD RESPONSE RECEIVED")
+              print("\nRELIANCE EOD RESPONSE:")
+              print(json.dumps(
+                  stock_data.get("result", stock_data),
+                  indent=2,
+                  ensure_ascii=False
+              )[:12000])
+
+              print("\nRELIANCE DATA TEST COMPLETED")
 
           except Exception as error:
-              print("\nNSE MCP TEST FAILED:", repr(error))
+              print("\nTEST FAILED:", repr(error))
               raise
 
           PY
