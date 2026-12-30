@@ -3,8 +3,6 @@ name: NSE MCP Connection Test
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "30 3 * * 1-5"
 
 jobs:
   test-nse-mcp:
@@ -19,7 +17,7 @@ jobs:
       - name: Install requests
         run: pip install requests
 
-      - name: Test NSE Bhavcopy MCP
+      - name: Test NSE MCP and Reliance EOD
         run: |
           python - <<'PY'
           import requests
@@ -27,88 +25,97 @@ jobs:
 
           url = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
 
-          payload = {
-              "jsonrpc": "2.0",
-              "id": 1,
-              "method": "initialize",
-              "params": {
-                  "protocolVersion": "2025-03-26",
-                  "capabilities": {},
-                  "clientInfo": {
-                      "name": "NSE-Market-Intelligence",
-                      "version": "1.0"
-                  }
-              }
-          }
-
           headers = {
               "Content-Type": "application/json",
               "Accept": "application/json, text/event-stream"
           }
 
           try:
-              response = requests.post(
+              # Step 1: Initialize NSE MCP
+              init = requests.post(
                   url,
-                  json=payload,
                   headers=headers,
+                  json={
+                      "jsonrpc": "2.0",
+                      "id": 1,
+                      "method": "initialize",
+                      "params": {
+                          "protocolVersion": "2025-03-26",
+                          "capabilities": {},
+                          "clientInfo": {
+                              "name": "NSE-Market-Intelligence",
+                              "version": "1.0"
+                          }
+                      }
+                  },
                   timeout=30
               )
 
-              print("HTTP STATUS:", response.status_code)
-              print("RESPONSE:")
-              print(response.text[:12000])
+              print("INITIALIZE STATUS:", init.status_code)
+              print(init.text[:4000])
+              init.raise_for_status()
 
-              response.raise_for_status()
-
-              session_id = response.headers.get("Mcp-Session-Id")
+              session_id = init.headers.get("Mcp-Session-Id")
 
               if session_id:
                   headers["Mcp-Session-Id"] = session_id
 
               headers["MCP-Protocol-Version"] = "2025-03-26"
 
-              tools_response = requests.post(
+              # Step 2: List available NSE tools
+              tools = requests.post(
                   url,
+                  headers=headers,
                   json={
                       "jsonrpc": "2.0",
                       "id": 2,
                       "method": "tools/list",
                       "params": {}
                   },
-                  headers=headers,
                   timeout=30
               )
 
-              print("\nAVAILABLE NSE TOOLS:")
-              print(tools_response.text[:20000])
-              tools_response.raise_for_status()
-          
-          called = requests.post(
-              url,
-              headers=headers,
-              json={
-                  "jsonrpc": "2.0",
-                  "id": 3,
-                  "method": "tools/call",
-                  "params": {
-                      "name": "get_stock_history",
-                      "arguments": {
-                          "symbol": "RELIANCE",
-                          "months": 1,
-                          "endDate": "today"
+              print("\nNSE TOOLS STATUS:", tools.status_code)
+              tools.raise_for_status()
+              print(tools.text[:12000])
+
+              # Step 3: Fetch one month RELIANCE history
+              stock = requests.post(
+                  url,
+                  headers=headers,
+                  json={
+                      "jsonrpc": "2.0",
+                      "id": 3,
+                      "method": "tools/call",
+                      "params": {
+                          "name": "get_stock_history",
+                          "arguments": {
+                              "symbol": "RELIANCE",
+                              "months": 1,
+                              "endDate": "today"
+                          }
                       }
-                  }
-              },
-              timeout=60
-          )
+                  },
+                  timeout=60
+              )
 
-          print("STOCK HISTORY HTTP:", called.status_code)
-          print("RELIANCE EOD DATA:")
-          print(called.text[:16000])
-          called.raise_for_status()
+              print("\nRELIANCE STOCK HISTORY STATUS:",
+                    stock.status_code)
 
+              print("\nRELIANCE EOD DATA:")
+              print(stock.text[:16000])
+
+              stock.raise_for_status()
+
+              result = stock.json()
+
+              if "error" in result:
+                  raise Exception(str(result["error"]))
+
+              print("\nSUCCESS: RELIANCE EOD RESPONSE RECEIVED")
 
           except Exception as error:
-              print("CONNECTION FAILED:", repr(error))
+              print("\nNSE MCP TEST FAILED:", repr(error))
               raise
+
           PY
