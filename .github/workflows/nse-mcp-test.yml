@@ -1,0 +1,89 @@
+
+name: NSE MCP Connection Test
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 3 * * 1-5"
+
+jobs:
+  test-nse-mcp:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install requests
+        run: pip install requests
+
+      - name: Test NSE Bhavcopy MCP
+        run: |
+          python - <<'PY'
+          import requests
+          import json
+
+          url = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
+
+          payload = {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                  "protocolVersion": "2025-03-26",
+                  "capabilities": {},
+                  "clientInfo": {
+                      "name": "NSE-Market-Intelligence",
+                      "version": "1.0"
+                  }
+              }
+          }
+
+          headers = {
+              "Content-Type": "application/json",
+              "Accept": "application/json, text/event-stream"
+          }
+
+          try:
+              response = requests.post(
+                  url,
+                  json=payload,
+                  headers=headers,
+                  timeout=30
+              )
+
+              print("HTTP STATUS:", response.status_code)
+              print("RESPONSE:")
+              print(response.text[:12000])
+
+              response.raise_for_status()
+
+              session_id = response.headers.get("Mcp-Session-Id")
+
+              if session_id:
+                  headers["Mcp-Session-Id"] = session_id
+
+              headers["MCP-Protocol-Version"] = "2025-03-26"
+
+              tools_response = requests.post(
+                  url,
+                  json={
+                      "jsonrpc": "2.0",
+                      "id": 2,
+                      "method": "tools/list",
+                      "params": {}
+                  },
+                  headers=headers,
+                  timeout=30
+              )
+
+              print("\nAVAILABLE NSE TOOLS:")
+              print(tools_response.text[:20000])
+              tools_response.raise_for_status()
+
+          except Exception as error:
+              print("CONNECTION FAILED:", repr(error))
+              raise
+          PY
