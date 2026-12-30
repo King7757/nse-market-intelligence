@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NSE Market Intelligence</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#e8eef8;font-family:Arial,sans-serif}
+header{padding:20px;border-bottom:1px solid #26344d}
+h1{font-size:23px;margin:0 0 6px}
+small,.muted{color:#91a1ba}
+main{max-width:1100px;margin:auto;padding:15px}
+.panel,.metric{background:#121a2d;border:1px solid #26344d;border-radius:12px;padding:15px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.metric strong{display:block;font-size:23px;margin-top:10px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
+button,.upload{background:#172238;color:white;border:1px solid #34445e;padding:10px 13px;border-radius:8px;cursor:pointer}
+button.active{border-color:#6ea8fe;color:#6ea8fe}
+input{background:#0c1425;color:white;border:1px solid #34445e;padding:10px;border-radius:8px;max-width:100%}
+table{width:100%;border-collapse:collapse;min-width:550px}
+th,td{padding:11px;border-bottom:1px solid #26344d;text-align:left}
+th{color:#91a1ba;font-size:12px}
+.wrap{overflow-x:auto}
+.hidden{display:none}
+.notice{background:#302819;border:1px solid #665122;padding:14px;border-radius:10px;color:#f8df9a;margin:15px 0;line-height:1.5}
+.empty{text-align:center;padding:25px;color:#91a1ba}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+<h1>📊 NSE Market Intelligence</h1>
+<small>Indian Equity Market | Sector Strength | Leading Stocks | FTS</small>
+</header>
+<main>
+
+<div class="notice">
+<b>Data Status: CSV Mode</b><br>
+Automatic NSE data connection is not configured yet. Upload your prepared EOD CSV to calculate rankings. No fake market data is displayed.
+</div>
+
+<div class="grid">
+<div class="metric"><small>Total Stocks</small><strong id="total">0</strong></div>
+<div class="metric"><small>Sectors</small><strong id="sectors">0</strong></div>
+<div class="metric"><small>Leading Sectors</small><strong id="leaders">0</strong></div>
+<div class="metric"><small>FTS Stocks</small><strong id="ftsCount">0</strong></div>
+</div>
+
+<div class="panel">
+<h3>Scanner Settings</h3>
+<p>RS Lookback: 55 Days | Minimum RS: 80</p>
+<label class="upload">
+Upload EOD CSV
+<input type="file" id="csv" accept=".csv" hidden>
+</label>
+<p><small>CSV columns: symbol,company,sector,industry,close,ema10,ema20,ema10_prev,ema20_prev,rs_rating</small></p>
+</div>
+
+<div class="tabs">
+<button class="active" onclick="showTab('sector',this)">Sector Ranking</button>
+<button onclick="showTab('industry',this)">Industry Ranking</button>
+<button onclick="showTab('stocks',this)">Stock Scanner</button>
+<button onclick="showTab('fts',this)">FTS Watchlist</button>
+</div>
+
+<section id="sector" class="panel">
+<h3>Leading Sectors</h3>
+<div class="wrap">
+<table>
+<thead><tr><th>Rank</th><th>Sector</th><th>Avg RS</th><th>Stocks</th><th>Uptrend</th></tr></thead>
+<tbody id="sectorRows"><tr><td colspan="5" class="empty">Upload CSV data</td></tr></tbody>
+</table>
+</div>
+</section>
+
+<section id="industry" class="panel hidden">
+<h3>Leading Industries</h3>
+<div class="wrap">
+<table>
+<thead><tr><th>Rank</th><th>Industry</th><th>Avg RS</th><th>Stocks</th><th>Uptrend</th></tr></thead>
+<tbody id="industryRows"><tr><td colspan="5" class="empty">Upload CSV data</td></tr></tbody>
+</table>
+</div>
+</section>
+
+<section id="stocks" class="panel hidden">
+<h3>Stock Scanner</h3>
+<input id="search" placeholder="Search stock or sector">
+<div class="wrap">
+<table>
+<thead><tr><th>Symbol</th><th>Company</th><th>Sector</th><th>RS</th><th>Trend</th></tr></thead>
+<tbody id="stockRows"><tr><td colspan="5" class="empty">Upload CSV data</td></tr></tbody>
+</table>
+</div>
+</section>
+
+<section id="fts" class="panel hidden">
+<h3>Follow Through Setup (FTS)</h3>
+<p>Planned scanner conditions:</p>
+<ul>
+<li>60-day run-up minimum 20%</li>
+<li>Pause duration 3–10 trading days</li>
+<li>Maximum pause depth 13%</li>
+<li>EMA10 &gt; EMA20 &gt; SMA50</li>
+<li>Quiet volume during pause</li>
+<li>Breakout above previous pivot high</li>
+<li>20-day average turnover minimum ₹5 crore</li>
+</ul>
+<p><b>Exit Plan:</b> Full booking at +25% profit.</p>
+<div class="empty">Historical OHLCV data connection required for FTS calculations.</div>
+</section>
+
+<p class="muted">NSE Market Intelligence | Prototype Version 1.0</p>
+</main>
+
+<script>
+let data=[];
+
+function showTab(id,btn){
+document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));
+document.getElementById(id).classList.remove('hidden');
+document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));
+btn.classList.add('active');
+}
+
+function parseCSV(text){
+let lines=text.replace(/\r/g,'').split('\n').filter(x=>x.trim());
+let headers=lines.shift().split(',').map(x=>x.trim().toLowerCase());
+return lines.map(line=>{
+let values=line.split(',');
+let row={};
+headers.forEach((h,i)=>row[h]=(values[i]||'').trim());
+['close','ema10','ema20','ema10_prev','ema20_prev','rs_rating'].forEach(k=>row[k]=Number(row[k]));
+return row;
+}).filter(r=>r.symbol);
+}
+
+function uptrend(r){
+return r.close>r.ema10 &&
+r.ema10>r.ema20 &&
+r.ema10>r.ema10_prev &&
+r.ema20>r.ema20_prev;
+}
+
+function groupBy(key){
+let groups={};
+data.forEach(r=>{
+let name=r[key]||'Unclassified';
+if(!groups[name])groups[name]=[];
+groups[name].push(r);
+});
+return Object.entries(groups).map(([name,stocks])=>({
+name,
+avg:stocks.reduce((s,r)=>s+(r.rs_rating||0),0)/stocks.length,
+count:stocks.length,
+up:stocks.filter(uptrend).length
+})).sort((a,b)=>b.avg-a.avg);
+}
+
+function render(){
+document.getElementById('total').textContent=data.length;
+let sectors=groupBy('sector');
+let industries=groupBy('industry');
+
+document.getElementById('sectors').textContent=sectors.length;
+document.getElementById('leaders').textContent=sectors.filter(x=>x.avg>=80&&x.up>0).length;
+
+function table(id,groups){
+document.getElementById(id).innerHTML=groups.map((g,i)=>`
+<tr>
+<td>${i+1}</td>
+<td>${g.name}</td>
+<td>${g.avg.toFixed(1)}</td>
+<td>${g.count}</td>
+<td>${g.up}</td>
+</tr>`).join('')||'<tr><td colspan="5">No data</td></tr>';
+}
+
+table('sectorRows',sectors);
+table('industryRows',industries);
+renderStocks();
+}
+
+function renderStocks(){
+let q=document.getElementById('search').value.toLowerCase();
+let rows=data.filter(r=>
+[r.symbol,r.company,r.sector].join(' ').toLowerCase().includes(q)
+).sort((a,b)=>b.rs_rating-a.rs_rating);
+
+document.getElementById('stockRows').innerHTML=rows.map(r=>`
+<tr>
+<td>${r.symbol}</td>
+<td>${r.company||''}</td>
+<td>${r.sector||''}</td>
+<td>${r.rs_rating}</td>
+<td>${uptrend(r)?'UPTREND':'-'}</td>
+</tr>`).join('')||'<tr><td colspan="5">No data</td></tr>';
+}
+
+document.getElementById('csv').addEventListener('change',async e=>{
+if(e.target.files[0]){
+data=parseCSV(await e.target.files[0].text());
+render();
+}
+});
+
+document.getElementById('search').addEventListener('input',renderStocks);
+</script>
+</body>
+</html>
